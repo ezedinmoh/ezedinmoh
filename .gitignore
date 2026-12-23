@@ -22,3 +22,6 @@ node_modules/
 # Build & agent cache
 *.tsbuildinfo
 .agents/
+
+# Next.js auto-generated type file — do not commit
+next-env.d.ts
