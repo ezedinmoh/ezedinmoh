@@ -39,7 +39,7 @@ function isVideoUrl(url: string) {
 
 export function ProjectPreviewModal({ project, onClose }: ProjectPreviewModalProps) {
   const [deviceView, setDeviceView] = useState<"desktop" | "tablet" | "mobile">("desktop")
-  const [iframeLoading, setIframeLoading] = useState(true)
+  const [iframeLoading, setIframeLoading] = useState(false)
   const [iframeError, setIframeError] = useState(false)
   const [loadingProgress, setLoadingProgress] = useState(10)
   const [iframeKey, setIframeKey] = useState(0)
@@ -55,22 +55,27 @@ export function ProjectPreviewModal({ project, onClose }: ProjectPreviewModalPro
     if (!project || !isIframeMode) return
     setIframeLoading(true)
     setIframeError(false)
-    setLoadingProgress(15)
+    setLoadingProgress(20)
     try {
       if (project.liveUrl) {
         const url = new URL(project.liveUrl)
-        const link = document.createElement("link")
-        link.rel = "preconnect"
-        link.href = url.origin
-        document.head.appendChild(link)
+        const existing = document.head.querySelector(`link[rel="preconnect"][href="${url.origin}"]`)
+        if (!existing) {
+          const link = document.createElement("link")
+          link.rel = "preconnect"
+          link.href = url.origin
+          link.crossOrigin = "anonymous"
+          document.head.appendChild(link)
+        }
       }
-    } catch {}
+    } catch { }
+    // Faster interval (100ms) with bigger steps so the bar visually races to 90 quickly
     const interval = setInterval(() => {
       setLoadingProgress((prev) => {
         if (prev >= 90) { clearInterval(interval); return 90 }
-        return prev + Math.floor(Math.random() * 15 + 5)
+        return prev + Math.floor(Math.random() * 20 + 10)
       })
-    }, 200)
+    }, 100)
     return () => clearInterval(interval)
   }, [project, isIframeMode, iframeKey])
 
@@ -98,7 +103,7 @@ export function ProjectPreviewModal({ project, onClose }: ProjectPreviewModalPro
 
   const handleIframeLoad = () => {
     setLoadingProgress(100)
-    setTimeout(() => setIframeLoading(false), 200)
+    setIframeLoading(false)
   }
 
   const reloadIframe = () => {
@@ -201,7 +206,7 @@ export function ProjectPreviewModal({ project, onClose }: ProjectPreviewModalPro
             </div>
             {iframeLoading && (
               <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-secondary overflow-hidden">
-                <div className="h-full bg-primary transition-all duration-300 ease-out" style={{ width: `${loadingProgress}%` }} />
+                <div className="h-full bg-primary transition-all duration-150 ease-out" style={{ width: `${loadingProgress}%` }} />
               </div>
             )}
           </div>
@@ -263,12 +268,12 @@ export function ProjectPreviewModal({ project, onClose }: ProjectPreviewModalPro
                   src={project.liveUrl!}
                   title={`Live preview of ${project.title}`}
                   className={cn(
-                    "w-full border-0 transition-opacity duration-500",
+                    "w-full border-0 transition-opacity duration-300",
                     deviceView === "mobile" ? "h-[calc(100%-28px)] mt-7" : "h-full",
                     iframeLoading ? "opacity-0" : "opacity-100"
                   )}
                   loading="eager"
-                  referrerPolicy="no-referrer"
+                  referrerPolicy="no-referrer-when-downgrade"
                   onLoad={handleIframeLoad}
                   onError={() => { setIframeLoading(false); setIframeError(true) }}
                 />
