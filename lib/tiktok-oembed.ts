@@ -12,17 +12,128 @@ export function extractTikTokId(url: string): string | null {
     return trimmed
   }
 
-  // Matches /video/{id}
-  const videoMatch = trimmed.match(/\/video\/(\d{15,22})/)
-  if (videoMatch) return videoMatch[1]
+  // Matches /video/{id}, /photo/{id}, /v/{id}
+  const pathMatch = trimmed.match(/\/(?:video|photo|v)\/(\d{15,22})/)
+  if (pathMatch) return pathMatch[1]
 
-  // Matches /v/{id}
-  const vMatch = trimmed.match(/\/v\/(\d{15,22})/)
-  if (vMatch) return vMatch[1]
+  // Matches query parameters like item_id= or video_id=
+  const paramMatch = trimmed.match(/[?&](?:item_id|video_id|aweme_id)=(\d{15,22})/)
+  if (paramMatch) return paramMatch[1]
 
-  // Matches any sequence of 18-20 digits
+  // Matches any sequence of 18-21 digits
   const generalMatch = trimmed.match(/(\d{18,21})/)
   if (generalMatch) return generalMatch[1]
+
+  return null
+}
+
+/**
+ * Checks whether a URL is a shortened TikTok link (e.g. vt.tiktok.com, vm.tiktok.com, tiktok.com/t/...).
+ */
+export function isShortTikTokUrl(url: string): boolean {
+  const trimmed = url.trim()
+  return /^https?:\/\/(?:vm|vt|www)?\.?tiktok\.com\/(?:t\/)?[A-Za-z0-9_-]+\/?(?:\?.*)?$/i.test(trimmed)
+}
+
+/**
+ * Follows redirects for short TikTok URLs (vt.tiktok.com, vm.tiktok.com, tiktok.com/t/...)
+ * and returns the final resolved URL.
+ */
+export async function resolveTikTokUrl(url: string): Promise<string> {
+  const trimmed = url.trim()
+  if (!trimmed || extractTikTokId(trimmed)) {
+    return trimmed
+  }
+
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+
+  // 1. Follow redirects with fetch (handles 301/302/307/308 chains)
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 7000)
+    try {
+      const res = await fetch(trimmed, {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+      })
+      if (res.body) {
+        await res.body.cancel().catch(() => {})
+      }
+      if (res.url && extractTikTokId(res.url)) {
+        return res.url
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // 2. Manual Location header fallback (no body download)
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 6000)
+    try {
+      const res = await fetch(trimmed, {
+        method: "HEAD",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        },
+      })
+      const location = res.headers.get("location")
+      if (location) {
+        return location
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch {
+    // ignore
+  }
+
+  return trimmed
+}
+
+/**
+ * Resolves a TikTok URL (including short links like vt.tiktok.com) or numeric ID
+ * into its numeric video ID and canonical URL.
+ */
+export async function resolveTikTokId(
+  urlOrId: string
+): Promise<{ tiktokId: string; resolvedUrl: string } | null> {
+  if (!urlOrId) return null
+  const trimmed = urlOrId.trim()
+
+  const directId = extractTikTokId(trimmed)
+  if (directId) {
+    const canonical =
+      trimmed.includes("tiktok.com/") && /\/(?:video|photo|v)\/\d+/.test(trimmed)
+        ? trimmed.split("?")[0]
+        : `https://www.tiktok.com/@ezedinmoh/video/${directId}`
+    return { tiktokId: directId, resolvedUrl: canonical }
+  }
+
+  if (isShortTikTokUrl(trimmed) || /tiktok\.com/i.test(trimmed)) {
+    const resolved = await resolveTikTokUrl(trimmed)
+    const id = extractTikTokId(resolved)
+    if (id) {
+      const canonical =
+        resolved.includes("tiktok.com/") && /\/(?:video|photo|v)\/\d+/.test(resolved)
+          ? resolved.split("?")[0]
+          : `https://www.tiktok.com/@ezedinmoh/video/${id}`
+      return { tiktokId: id, resolvedUrl: canonical }
+    }
+  }
 
   return null
 }
@@ -39,6 +150,7 @@ export interface TikTokOEmbed {
 
 export interface TikTokVideoMetadata {
   tiktokId: string
+  tiktokUrl?: string
   title: string | null
   caption: string | null
   thumbnail: string | null
@@ -56,12 +168,14 @@ export interface TikTokVideoMetadata {
 /**
  * Fetch rich TikTok metadata (views, likes, comments, shares, thumbnail, title)
  * via TikWM with fallback to TikTok oEmbed.
+ * Supports full URLs, short URLs (vt.tiktok.com, vm.tiktok.com, /t/...), and numeric IDs.
  */
 export async function fetchTikTokMetadata(urlOrId: string): Promise<TikTokVideoMetadata | null> {
-  const tiktokId = extractTikTokId(urlOrId)
-  if (!tiktokId) return null
+  const resolved = await resolveTikTokId(urlOrId)
+  if (!resolved) return null
 
-  const canonicalUrl = `https://www.tiktok.com/@ezedinmoh/video/${tiktokId}`
+  const { tiktokId, resolvedUrl } = resolved
+  const canonicalUrl = resolvedUrl || `https://www.tiktok.com/@ezedinmoh/video/${tiktokId}`
 
   // 1. Try TikWM API with 6s timeout
   try {
@@ -95,6 +209,7 @@ export async function fetchTikTokMetadata(urlOrId: string): Promise<TikTokVideoM
       const cover = data.cover || data.origin_cover || data.ai_dynamic_cover || null
       return {
         tiktokId,
+        tiktokUrl: canonicalUrl,
         title: data.title || null,
         caption: data.title || null,
         thumbnail: cover,
@@ -118,6 +233,7 @@ export async function fetchTikTokMetadata(urlOrId: string): Promise<TikTokVideoM
   if (oembed) {
     return {
       tiktokId,
+      tiktokUrl: canonicalUrl,
       title: oembed.title || null,
       caption: oembed.title || null,
       thumbnail: oembed.thumbnail_url || null,

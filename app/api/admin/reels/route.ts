@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/api/auth"
-import { extractTikTokId, fetchTikTokMetadata } from "@/lib/tiktok-oembed"
+import { resolveTikTokId, fetchTikTokMetadata } from "@/lib/tiktok-oembed"
 
 export async function GET() {
   try { await requireAuth() } catch (e) { return e as Response }
@@ -29,10 +29,11 @@ export async function POST(req: Request) {
   }
 
   const tiktokUrl = typeof body.tiktokUrl === "string" ? body.tiktokUrl.trim() : ""
-  const tiktokId = extractTikTokId(tiktokUrl)
-  if (!tiktokId) {
-    return NextResponse.json({ message: "Invalid TikTok URL format" }, { status: 400 })
+  const resolved = await resolveTikTokId(tiktokUrl)
+  if (!resolved) {
+    return NextResponse.json({ message: "Invalid TikTok URL format. Paste a full or short TikTok link (e.g. vt.tiktok.com, vm.tiktok.com, or tiktok.com/@user/video/...)." }, { status: 400 })
   }
+  const { tiktokId, resolvedUrl } = resolved
 
   // Check duplicate
   const existing = await prisma.reel.findUnique({ where: { tiktokId } }).catch(() => null)
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   }
 
   // Fetch rich metadata
-  const meta = await fetchTikTokMetadata(tiktokUrl)
+  const meta = await fetchTikTokMetadata(resolvedUrl)
 
   const maxOrder = await prisma.reel.aggregate({ _max: { order: true } }).catch(() => ({ _max: { order: 0 } }))
   const order = (maxOrder._max.order ?? 0) + 1
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
     const reel = await prisma.reel.create({
       data: {
         tiktokId,
-        tiktokUrl: `https://www.tiktok.com/@ezedinmoh/video/${tiktokId}`,
+        tiktokUrl: resolvedUrl || `https://www.tiktok.com/@ezedinmoh/video/${tiktokId}`,
         title: typeof body.title === "string" && body.title.trim() ? body.title.trim() : (meta?.title ?? null),
         caption: typeof body.caption === "string" && body.caption.trim() ? body.caption.trim() : (meta?.caption ?? null),
         thumbnail: typeof body.thumbnail === "string" && body.thumbnail.trim() ? body.thumbnail.trim() : (meta?.thumbnail ?? null),

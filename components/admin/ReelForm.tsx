@@ -41,8 +41,12 @@ export function ReelForm({ reel }: { reel?: ReelData }) {
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
   const [showPreview, setShowPreview] = useState(false)
+  const [resolvedTiktokId, setResolvedTiktokId] = useState<string | null>(reel?.tiktokId ?? null)
 
-  const tiktokId = tiktokUrl.match(/\/video\/(\d+)/)?.[1] ?? (tiktokUrl.match(/^\d+$/) ? tiktokUrl : null)
+  const tiktokId =
+    tiktokUrl.match(/\/(?:video|photo|v)\/(\d{15,22})/)?.[1] ??
+    (tiktokUrl.trim().match(/^\d{15,22}$/) ? tiktokUrl.trim() : null) ??
+    resolvedTiktokId
 
   async function fetchMetadata() {
     if (!tiktokUrl.trim()) return
@@ -52,6 +56,7 @@ export function ReelForm({ reel }: { reel?: ReelData }) {
       const res = await fetch(`/api/reels/metadata?url=${encodeURIComponent(tiktokUrl.trim())}`)
       if (res.ok) {
         const data = await res.json()
+        if (data.tiktokId) setResolvedTiktokId(data.tiktokId)
         if (data.title && !title) setTitle(data.title)
         if (data.caption && !caption) setCaption(data.caption)
         if (data.thumbnail && !thumbnail) setThumbnail(data.thumbnail)
@@ -60,7 +65,8 @@ export function ReelForm({ reel }: { reel?: ReelData }) {
         if (typeof data.comments === "number") setTiktokComments(data.comments)
         if (typeof data.duration === "number") setDuration(data.duration)
       } else {
-        setError("Could not auto-fetch metadata from TikTok.")
+        const errData = await res.json().catch(() => null)
+        setError(errData?.message ?? "Could not auto-fetch metadata from TikTok.")
       }
     } catch {
       setError("Network error while fetching TikTok info.")
