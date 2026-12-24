@@ -9,19 +9,34 @@ import { ThreeScene } from "./three-scene"
 const roles = [
   "Software Engineer",
   "Full-Stack Developer",
-  "React & Next.js Expert",
-  "Open Source Contributor",
+  "Mobile App Developer",
+  "React & Next.js Developer",
+  "React Native & Expo Developer",
+  "Flutter Developer",
 ]
 
 export function Hero() {
   const [roleIndex, setRoleIndex] = useState(0)
-  const [text, setText] = useState("")
+  const [text, setText] = useState(roles[0])
   const [isDeleting, setIsDeleting] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
 
   useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    setReducedMotion(mq.matches)
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setText("Full-Stack & Mobile App Developer")
+      return
+    }
     const currentRole = roles[roleIndex]
-    const typingSpeed = isDeleting ? 40 : 85
-    const pauseDuration = 1500
+    const typingSpeed = isDeleting ? 35 : 75
+    const pauseDuration = 1600
 
     if (!isDeleting && text === currentRole) {
       const timer = setTimeout(() => setIsDeleting(true), pauseDuration)
@@ -43,7 +58,7 @@ export function Hero() {
     }, typingSpeed)
 
     return () => clearTimeout(timer)
-  }, [text, isDeleting, roleIndex])
+  }, [text, isDeleting, roleIndex, reducedMotion])
 
   return (
     <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
@@ -97,8 +112,8 @@ export function Hero() {
 
             {/* Description */}
             <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mb-12 leading-relaxed animate-slide-up opacity-0 stagger-4" style={{ animationFillMode: 'forwards' }}>
-              I craft beautiful, performant web experiences that blend thoughtful design with robust engineering.
-              Specializing in React, Next.js, and modern web technologies.
+              I design and build modern web and mobile applications, transforming ideas into reliable,
+              intuitive digital experiences across React, Next.js, React Native, Expo, and Flutter.
             </p>
 
             {/* CTA Buttons */}
@@ -107,12 +122,18 @@ export function Hero() {
                 href="/projects"
                 className="group inline-flex items-center gap-2 px-8 py-4 bg-primary text-primary-foreground rounded-full font-medium hover:opacity-90 transition-all hover:scale-105 active:scale-95"
               >
-                View My Work
+                Web Projects
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
               <Link
-                href="/contact"
+                href="/mobile-apps"
                 className="inline-flex items-center gap-2 px-8 py-4 bg-secondary text-secondary-foreground rounded-full font-medium hover:bg-secondary/80 transition-all hover:scale-105 active:scale-95"
+              >
+                Mobile Apps
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-2 px-6 py-4 border border-border text-foreground rounded-full font-medium hover:border-primary/50 hover:text-primary transition-all"
               >
                 Get in Touch
               </Link>

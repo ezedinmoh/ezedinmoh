@@ -4,12 +4,13 @@ import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
-import { LayoutDashboard, FolderKanban, User, MessageSquare, Mail, BarChart2, LogOut, Menu, X, FileText, Home, Play } from "lucide-react"
+import { LayoutDashboard, FolderKanban, Smartphone, User, MessageSquare, Mail, BarChart2, LogOut, Menu, X, FileText, Home, Play } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const links = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/projects", label: "Projects", icon: FolderKanban },
+  { href: "/admin/mobile-apps", label: "Mobile Apps", icon: Smartphone },
   { href: "/admin/reels", label: "Reels", icon: Play },
   { href: "/admin/profile", label: "Profile", icon: User },
   { href: "/admin/resume", label: "Resume", icon: FileText },

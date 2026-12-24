@@ -10,10 +10,21 @@ import { ProjectCreateSchema } from "@/lib/validations"
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const featured = searchParams.get("featured")
+  const typeParam = searchParams.get("type") // WEB | MOBILE | OTHER | ALL
+  const projectType =
+    typeParam === "ALL"
+      ? undefined
+      : typeParam === "MOBILE" || typeParam === "OTHER" || typeParam === "WEB"
+        ? typeParam
+        : "WEB"
 
   try {
     const projects = await prisma.project.findMany({
-      where: featured === "true" ? { featured: true } : undefined,
+      where: {
+        ...(projectType ? { projectType } : {}),
+        ...(featured === "true" ? { featured: true } : {}),
+        published: true,
+      },
       orderBy: featured === "true"
         ? [{ featuredSortOrder: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }]
         : [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -22,11 +33,17 @@ export async function GET(req: Request) {
     if (projects && projects.length > 0) {
       return NextResponse.json(projects)
     }
+    if (projectType === "MOBILE") {
+      return NextResponse.json([])
+    }
   } catch {
     console.warn("[DB Offline] GET /api/projects using static fallback")
   }
 
-  // Fallback to static allProjects if DB query fails or returns 0 records
+  // Fallback to static allProjects (all are WEB projects) if DB query fails or returns 0 records
+  if (projectType === "MOBILE") {
+    return NextResponse.json([])
+  }
   const fallback = featured === "true"
     ? allProjects.filter((p) => p.featured)
     : allProjects

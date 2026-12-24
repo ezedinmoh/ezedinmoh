@@ -5,7 +5,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
 import {
-  Menu, X, Home, User, FolderOpen, Clapperboard,
+  Menu, X, Home, User, FolderOpen, Smartphone, Clapperboard,
   FileText, MessageSquareHeart, Mail, ArrowRight, ShieldCheck
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -15,6 +15,7 @@ const navLinks = [
   { href: "/", label: "Home", icon: Home },
   { href: "/about", label: "About", icon: User },
   { href: "/projects", label: "Projects", icon: FolderOpen },
+  { href: "/mobile-apps", label: "Mobile Apps", icon: Smartphone },
   { href: "/reels", label: "Reels", icon: Clapperboard, featured: true },
   { href: "/resume", label: "Resume", icon: FileText },
   { href: "/guestbook", label: "Guestbook", icon: MessageSquareHeart },

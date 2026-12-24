@@ -9,6 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: SITE_URL, changeFrequency: "weekly", priority: 1.0 },
     { url: absoluteUrl("/projects"), changeFrequency: "weekly", priority: 0.9 },
+    { url: absoluteUrl("/mobile-apps"), changeFrequency: "weekly", priority: 0.9 },
     { url: absoluteUrl("/about"), changeFrequency: "monthly", priority: 0.9 },
     { url: absoluteUrl("/reels"), changeFrequency: "weekly", priority: 0.8 },
     { url: absoluteUrl("/resume"), changeFrequency: "monthly", priority: 0.8 },
@@ -19,12 +20,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]
 
   let projectIds: { id: string; updatedAt?: Date }[] = allProjects.map((p) => ({ id: p.id }))
+  let mobileAppRoutes: MetadataRoute.Sitemap = []
   try {
     const dbProjects = await prisma.project.findMany({
-      select: { id: true, slug: true, updatedAt: true },
+      where: { published: true },
+      select: { id: true, slug: true, projectType: true, updatedAt: true },
     })
     if (dbProjects && dbProjects.length > 0) {
-      projectIds = dbProjects.map((p) => ({ id: p.slug || p.id, updatedAt: p.updatedAt }))
+      const webProjects = dbProjects.filter((p) => p.projectType === "WEB")
+      if (webProjects.length > 0) {
+        projectIds = webProjects.map((p) => ({ id: p.slug || p.id, updatedAt: p.updatedAt }))
+      }
+      mobileAppRoutes = dbProjects
+        .filter((p) => p.projectType === "MOBILE")
+        .map((p) => ({
+          url: absoluteUrl(`/mobile-apps/${p.slug || p.id}`),
+          ...(p.updatedAt ? { lastModified: new Date(p.updatedAt) } : {}),
+          changeFrequency: "monthly" as const,
+          priority: 0.85,
+        }))
     }
   } catch { }
 
@@ -49,5 +63,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }))
   } catch { }
 
-  return [...staticRoutes, ...projectRoutes, ...reelRoutes]
+  return [...staticRoutes, ...projectRoutes, ...mobileAppRoutes, ...reelRoutes]
 }
